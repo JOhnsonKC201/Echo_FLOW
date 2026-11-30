@@ -254,6 +254,8 @@ def test_export_zip_blanks_a_key_with_a_hash_inside_its_quotes(tmp_path):
                 .read("config.yaml").decode("utf-8"))
     assert KEY not in exported
     assert yaml.safe_load(exported)["mobile"]["shared_key"] == ""
+    # The line edit must handle it, not the comment-dropping fallback.
+    assert "# auto-generated on first run" in exported
 
 
 def test_export_zip_blanks_a_flow_style_key(tmp_path):
