@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -184,6 +185,115 @@ def test_build_export_zip_handles_missing_files(tmp_path):
     assert "README.txt" in zf.namelist()
 
 
+# --- The export must not carry the mobile bridge key ------------------------
+# People attach export zips to bug reports. mobile.shared_key is a live LAN
+# credential for the phone bridge, so it is blanked on the way into the zip.
+
+KEY = "Zq3vX9mK2pL7nR4tW8yB1cD5fG6hJ0sAuE"
+
+
+def _with_key(value: str) -> str:
+    """The shipped default with the bridge key filled in, the way
+    ensure_shared_key (or a hand edit) leaves it on disk."""
+    text = REPO_CFG.read_text(encoding="utf-8")
+    out, n = re.subn(r'^(\s*shared_key:\s*)""', lambda m: m.group(1) + value,
+                     text, count=1, flags=re.MULTILINE)
+    assert n == 1, "the shipped default lost its shared_key placeholder"
+    return out
+
+
+def _export(tmp_path, config: str | bytes) -> zipfile.ZipFile:
+    cfg = tmp_path / "config.yaml"
+    cfg.write_bytes(config.encode("utf-8") if isinstance(config, str) else config)
+    return zipfile.ZipFile(io.BytesIO(priv.build_export_zip(cfg, tmp_path / "no.db")))
+
+
+@pytest.mark.parametrize("value", [f'"{KEY}"', f"'{KEY}'", KEY],
+                         ids=["double-quoted", "single-quoted", "bare"])
+def test_export_zip_blanks_the_bridge_key(tmp_path, value):
+    original = _with_key(value)
+    exported = _export(tmp_path, original).read("config.yaml").decode("utf-8")
+    assert KEY not in exported
+    want = yaml.safe_load(original)
+    want["mobile"]["shared_key"] = ""
+    assert yaml.safe_load(exported) == want
+
+
+def test_export_zip_only_changes_the_key_line(tmp_path):
+    """The shipped config is mostly comments, which a yaml re-dump would
+    strip. Every other line, comments included, must come through as is."""
+    original = _with_key(f'"{KEY}"').splitlines()
+    exported = (_export(tmp_path, "\n".join(original) + "\n")
+                .read("config.yaml").decode("utf-8").splitlines())
+    assert len(exported) == len(original)
+    changed = [new for old, new in zip(original, exported) if old != new]
+    assert len(changed) == 1
+    assert re.match(r'\s*shared_key: ""\s+# auto-generated on first run', changed[0])
+
+
+@pytest.mark.parametrize("original", [
+    (_with_key(f'"{KEY}"').replace("\n", "\r\n")).encode("utf-8"),
+    # Bare value, no comment: the spot where a `\r` can slip into the value.
+    f"mobile:\r\n  shared_key: {KEY}\r\n  port: 8765\r\n".encode("utf-8"),
+], ids=["shipped-default", "bare-no-comment"])
+def test_export_zip_keeps_crlf_line_endings(tmp_path, original):
+    exported = _export(tmp_path, original).read("config.yaml")
+    assert KEY.encode() not in exported
+    assert exported.count(b"\r\n") == original.count(b"\r\n")
+    assert b"\n" not in exported.replace(b"\r\n", b"")
+
+
+def test_export_zip_without_a_key_is_byte_identical(tmp_path):
+    original = REPO_CFG.read_bytes()
+    assert _export(tmp_path, original).read("config.yaml") == original
+
+
+def test_export_zip_blanks_a_key_with_a_hash_inside_its_quotes(tmp_path):
+    key = "abc#" + KEY
+    exported = (_export(tmp_path, _with_key(f'"{key}"'))
+                .read("config.yaml").decode("utf-8"))
+    assert KEY not in exported
+    assert yaml.safe_load(exported)["mobile"]["shared_key"] == ""
+
+
+def test_export_zip_blanks_a_flow_style_key(tmp_path):
+    """No `shared_key:` line to edit, so it falls back to a structural dump:
+    comments go, the redaction never does."""
+    original = f"mobile: {{enabled: true, port: 8765, shared_key: {KEY}}}\n"
+    exported = _export(tmp_path, original).read("config.yaml").decode("utf-8")
+    assert KEY not in exported
+    assert yaml.safe_load(exported) == {
+        "mobile": {"enabled": True, "port": 8765, "shared_key": ""}}
+
+
+def test_export_zip_leaves_other_shared_key_fields_alone(tmp_path):
+    original = f'other:\n  shared_key: keep-me\nmobile:\n  shared_key: "{KEY}"\n'
+    exported = _export(tmp_path, original).read("config.yaml").decode("utf-8")
+    assert KEY not in exported
+    assert yaml.safe_load(exported) == {
+        "other": {"shared_key": "keep-me"}, "mobile": {"shared_key": ""}}
+
+
+@pytest.mark.parametrize("config", [
+    f'mobile:\n  shared_key: "{KEY}"\n  port: [8765\n'.encode("utf-8"),
+    b"mobile:\n  shared_key: \xff" + KEY.encode("utf-8") + b"\n",
+], ids=["broken-yaml", "not-utf8"])
+def test_export_zip_leaves_out_a_config_it_cannot_check(tmp_path, config):
+    """If the file does not parse, the key cannot be proven gone, so the
+    config stays out of the zip and the README says why."""
+    zf = _export(tmp_path, config)
+    assert "config.yaml" not in zf.namelist()
+    readme = zf.read("README.txt").decode("utf-8")
+    assert "config.yaml was left out" in readme
+    assert KEY not in readme
+
+
+def test_export_readme_explains_the_missing_key(tmp_path):
+    readme = _export(tmp_path, _with_key(f'"{KEY}"')).read("README.txt")
+    assert b"mobile.shared_key" in readme
+    assert b"re-pair" in readme
+
+
 # --- Routes -----------------------------------------------------------------
 
 def test_privacy_page_renders(tmp_path):
@@ -240,6 +350,18 @@ def test_privacy_export_returns_zip(tmp_path):
     assert r.mimetype == "application/zip"
     zf = zipfile.ZipFile(io.BytesIO(r.data))
     assert "README.txt" in zf.namelist()
+
+
+def test_privacy_export_route_never_ships_the_bridge_key(tmp_path):
+    client, app_ref = _client(tmp_path)
+    app_ref.cfg_path.write_text(_with_key(f'"{KEY}"'), encoding="utf-8")
+    r = client.get("/privacy/export.zip", headers=HOST)
+    assert r.status_code == 200
+    # Members are deflated, so check each one decompressed, not the raw zip.
+    zf = zipfile.ZipFile(io.BytesIO(r.data))
+    assert "config.yaml" in zf.namelist()
+    for name in zf.namelist():
+        assert KEY.encode() not in zf.read(name), name
 
 
 def test_privacy_in_sidebar(tmp_path):
