@@ -78,6 +78,14 @@ All notable changes are documented here. Format roughly follows
   the document you are working on.
 
 ### Security
+- **The data export no longer carries the phone bridge password.** Export
+  all data on the Privacy page copied `config.yaml` as is, so the zip held
+  `mobile.shared_key`, the key that lets a device on your network use the
+  mobile bridge. The key is now blanked on the way in and every comment in
+  the file is kept. If the file cannot be read as YAML it is left out of
+  the zip rather than shipped unchecked, and the zip's README says so.
+  Restoring an exported config gives you a new key on the next start, so
+  re-pair your phone.
 - **Network paths are refused in every spelling Windows accepts.** Action
   targets written as `\/host/share`, `/\host\share` or `\??\UNC\host\share`
   slipped past the check, and simply checking whether such a file exists sends
