@@ -110,6 +110,15 @@ def test_scratch_that_walks_past_a_dot_inside_a_word(raw, expected):
     assert applied == ["scratch that"]
 
 
+def test_scratch_that_stops_at_a_sentence_ending_inside_quotes():
+    # '."' followed by a space still ends the sentence, so the quoted one
+    # survives. Only the walk back is pinned here, not the closing quote.
+    out, _ = spoken_format.apply(
+        'She said "ship it." Meet at five scratch that meet at six.')
+    assert out.startswith('She said "ship it.')
+    assert out.endswith("Meet at six.")
+
+
 def test_scratch_that_never_leaves_half_a_number():
     # The command struck the only sentence, so nothing changes, as with a bare
     # "scratch that". It used to return "The budget is 2.", a wrong number.
