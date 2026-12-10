@@ -105,7 +105,9 @@ def parse(combo: str) -> tuple[frozenset[str], str | None]:
             )
         if not _is_key(part):
             raise ValueError(_unknown_key_message(part, raw))
-        key = part
+        # pynput only knows f1..f24, so 'f05' has to be stored as 'f5'.
+        n = _function_key_number(part)
+        key = part if n is None else f"f{n}"
 
     if key is None and len(mods) < MIN_BARE_MODIFIERS:
         raise ValueError(
