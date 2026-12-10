@@ -89,6 +89,36 @@ def test_scratch_that_runs_before_the_other_commands():
     assert out == "keep it"
 
 
+# A dot inside a word is not the end of a sentence. Whisper writes decimals,
+# addresses and versions with one, and stopping the walk back there kept a
+# piece of the struck clause: "The budget is 2.5 million scratch that 3
+# million." came out as "The budget is 2. 3 million."
+@pytest.mark.parametrize("raw, expected", [
+    ("The budget is 2.5 million scratch that 3 million.", "3 million."),
+    ("We met on Monday. The budget is 2.5 million scratch that 3 million.",
+     "We met on Monday. 3 million."),
+    ("Email it to sam@example.com scratch that send it to Lee.",
+     "send it to Lee."),
+    ("We met on Monday. We shipped v2.1 today scratch that it ships Friday.",
+     "We met on Monday. It ships Friday."),
+    ("Is it done? The fix is in 3.12 scratch that 3.13.",
+     "Is it done? 3.13."),
+])
+def test_scratch_that_walks_past_a_dot_inside_a_word(raw, expected):
+    out, applied = spoken_format.apply(raw)
+    assert out == expected
+    assert applied == ["scratch that"]
+
+
+def test_scratch_that_never_leaves_half_a_number():
+    # The command struck the only sentence, so nothing changes, as with a bare
+    # "scratch that". It used to return "The budget is 2.", a wrong number.
+    raw = "The budget is 2.5 million. Scratch that."
+    out, applied = spoken_format.apply(raw)
+    assert out == raw
+    assert applied == []
+
+
 # --- words that must survive as words ----------------------------------------
 
 @pytest.mark.parametrize("raw", [
