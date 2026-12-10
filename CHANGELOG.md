@@ -38,6 +38,12 @@ All notable changes are documented here. Format roughly follows
   zoomed-out view is structure rather than a hairball.
 
 ### Fixed
+- **"Scratch that" no longer leaves half a number behind.** It walked back
+  to the last dot it could find, and the dot in "2.5", "example.com" or
+  "v2.1" counted as the end of a sentence. "The budget is 2.5 million.
+  Scratch that." came out as "The budget is 2.", a wrong number pasted at
+  the cursor. A sentence now ends only at a line break or at a terminator
+  followed by a space or the end of the text.
 - **Writes to history.db take turns instead of racing.** When several
   writers wanted the database at once, sqlite's busy handler let whichever
   happened to retry first have it, and a writer could lose that race until
