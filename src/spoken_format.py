@@ -77,7 +77,10 @@ def _re_for(phrases: tuple[str, ...]) -> re.Pattern[str]:
 _RE_BREAK = _re_for(tuple(p for p, _ in _BREAKS))
 _RE_MARK = _re_for(tuple(p for p, _ in _MARKS))
 _RE_SCRATCH = _re_for(_SCRATCH)
-_RE_BOUNDARY = re.compile(r"[.!?\n]")
+# A sentence ends at a line break, or at a terminator followed by whitespace or
+# the end of the text (a closing quote or bracket may sit in between). The dot
+# in "2.5", "example.com" or "v2.1" is part of a word, not the end of one.
+_RE_BOUNDARY = re.compile(r"[.!?](?=[\"')\]]*(?:\s|$))|\n")
 
 
 def _norm(cmd: str) -> str:
