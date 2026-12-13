@@ -38,6 +38,13 @@ All notable changes are documented here. Format roughly follows
   zoomed-out view is structure rather than a hairball.
 
 ### Fixed
+- **A zero-padded function key no longer disables every transform hotkey.**
+  A transform bound to `ctrl+f05` passed validation and was stored as typed,
+  but pynput only knows `f1` to `f24`, so registering `<f05>` raised and the
+  listener for all transform hotkeys failed to start. It also slipped past
+  the duplicate check, since `ctrl+f05` and `ctrl+f5` were stored as two
+  different chords. Function keys are now stored without the padding, so
+  `ctrl+f05` is saved as `ctrl+f5`.
 - **"Scratch that" no longer leaves half a number behind.** It walked back
   to the last dot it could find, and the dot in "2.5", "example.com" or
   "v2.1" counted as the end of a sentence. "The budget is 2.5 million.

@@ -83,7 +83,7 @@ def test_canonical_or_none_never_raises(combo, expected):
 
 @pytest.mark.parametrize("combo", [
     "ctrl+shift", "ctrl+alt+p", "command+option+p", "win+space", "f9",
-    "ctrl+f24", "alt+shift+enter", "ctrl+tab", "ctrl+esc",
+    "ctrl+f24", "alt+shift+enter", "ctrl+tab", "ctrl+esc", "ctrl+f05",
 ])
 def test_everything_that_parses_registers_with_pynput(combo):
     """The drift this module exists to prevent: valid here, dead in pynput."""
@@ -93,3 +93,19 @@ def test_everything_that_parses_registers_with_pynput(combo):
         # HotKey parser; the full lane and local runs use the real package.
         pytest.skip("real pynput not installed")
     keyboard.HotKey.parse(hs.to_pynput(combo))
+
+
+@pytest.mark.parametrize("combo,expected", [
+    ("ctrl+f05", "ctrl+f5"),
+    ("ctrl+alt+f012", "ctrl+alt+f12"),
+    ("f09", "f9"),
+])
+def test_zero_padded_function_key_canonicalizes_to_pynput_name(combo, expected):
+    # pynput only knows Key.f1..f24, so '<f05>' would make GlobalHotKeys raise
+    # and take every other transform hotkey down with it.
+    assert hs.canonical(combo) == expected
+    assert hs.to_pynput(combo) == hs.to_pynput(expected)
+
+
+def test_zero_padded_function_key_collides_with_its_plain_spelling():
+    assert hs.canonical("ctrl+f05") == hs.canonical("ctrl+f5")
