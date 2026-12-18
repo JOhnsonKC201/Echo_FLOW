@@ -38,6 +38,13 @@ All notable changes are documented here. Format roughly follows
   zoomed-out view is structure rather than a hairball.
 
 ### Fixed
+- **Removing a filler no longer joins your lines.** Without a model, filler
+  removal split the text into sentences and glued them back with single
+  spaces, so every line break went with it. "Buy milk. New line. Uh, buy
+  eggs." came out as "Buy milk. Buy eggs." on one line, undoing the "new
+  line" command the user had just said. The whitespace between sentences is
+  now kept as it was, so it comes out as "Buy milk." and "Buy eggs." on two
+  lines.
 - **A zero-padded function key no longer disables every transform hotkey.**
   A transform bound to `ctrl+f05` passed validation and was stored as typed,
   but pynput only knows `f1` to `f24`, so registering `<f05>` raised and the
