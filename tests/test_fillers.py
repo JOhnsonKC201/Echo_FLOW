@@ -105,3 +105,14 @@ def test_lowercase_input_stays_lowercase():
     """Recapitalization only restores what the input already had."""
     out, _ = fillers.strip("um, just a note")
     assert out == "just a note"
+
+
+def test_keeps_line_breaks_between_sentences():
+    """A spoken "new line" or "new paragraph" becomes a real break before this
+    pass runs, so removing a filler must not flatten the text into one line."""
+    out, dropped = fillers.strip("Hi Sam.\n\nUm, the build is green.")
+    assert out == "Hi Sam.\n\nThe build is green."
+    assert dropped == ["Um"]
+
+    out, _ = fillers.strip("Buy milk.\nUh, buy eggs.\nBuy bread.")
+    assert out == "Buy milk.\nBuy eggs.\nBuy bread."
