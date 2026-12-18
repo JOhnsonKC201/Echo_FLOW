@@ -94,10 +94,16 @@ def _tidy(s: str) -> str:
     return s.strip()
 
 
-def _split_sentences(text: str) -> list[str]:
-    """Split on terminal punctuation, keeping the terminator with its sentence."""
-    parts = re.split(r"(?<=[.!?])\s+", text)
-    return [p for p in parts if p]
+def _split_sentences(text: str) -> list[tuple[str, str]]:
+    """Split on terminal punctuation, keeping the terminator with its sentence.
+
+    Each sentence comes with the whitespace that followed it, so a line break
+    between sentences survives the rejoin.
+    """
+    parts = re.split(r"(?<=[.!?])(\s+)", text)
+    parts.append("")
+    return [(parts[i], parts[i + 1]) for i in range(0, len(parts) - 1, 2)
+            if parts[i]]
 
 
 def strip(text: str) -> tuple[str, list[str]]:
@@ -113,7 +119,7 @@ def strip(text: str) -> tuple[str, list[str]]:
     dropped: list[str] = []
     out_sentences: list[str] = []
 
-    for sentence in _split_sentences(text):
+    for sentence, sep in _split_sentences(text):
         cleaned = sentence
         # Drops are staged per sentence: if the never-empty guard below rolls
         # the sentence back, its drops must roll back with it or the UI reports
@@ -148,16 +154,16 @@ def strip(text: str) -> tuple[str, list[str]]:
         # who dictated only "um" gets their "um" back rather than an empty
         # paste.
         if not re.search(r"[A-Za-z0-9]", cleaned):
-            out_sentences.append(sentence)
+            out_sentences.append(sentence + sep)
             continue
         # Recapitalize per sentence, not once over the whole result: removing
         # the opening filler of the SECOND sentence leaves it lowercase too.
         if sentence[:1].isupper() and cleaned[:1].islower():
             cleaned = cleaned[0].upper() + cleaned[1:]
-        out_sentences.append(cleaned)
+        out_sentences.append(cleaned + sep)
         dropped.extend(staged)
 
-    result = " ".join(out_sentences).strip()
+    result = "".join(out_sentences).strip()
     if not result:
         return text, []
     return result, dropped
